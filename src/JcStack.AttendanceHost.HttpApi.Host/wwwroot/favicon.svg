@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="HR.C">
+  <!-- 与前端 web/public/favicon.svg 同一图形；色值写死，前端改主色时这里与 images/swagger/favicon-*.png 要跟着改 -->
+  <rect width="64" height="64" rx="16" fill="#001E4F"/>
+  <path d="M43.66 13.34 A22 22 0 1 0 52.92 25.20" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
+</svg>

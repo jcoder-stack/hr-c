@@ -1,0 +1,58 @@
+# 与企微对账的已知差异（知识库）。MCP server 直接读这份。只写企微账号，不写姓名。
+#
+# 格式是 YAML 的一个严格子集，解析器（wecom_differences.py）只认这个子集：每条以「- id:」开头，其余字段各占一行「  键: 值」，
+# 值是单行文本，不用引号、不用多行、不嵌套。
+#
+# 字段
+#   id         R 编号，只增不改，对账报告与对话里用它指代
+#   metric     受控键：WorkMinutes ScheduledDays ActualAttendanceDays LateMinutes EarlyLeaveMinutes AbsentMinutes
+#              MissingPunchCount LeaveHours OutingHours BusinessTripDays DayStatus
+#   category   A 规则配置（改配置可与企微一致）/ B 设计口径（系统只有这一种算法）/ C 代码缺陷 / 企微（企微侧的问题）/ 数据（输入缺失或登记错）
+#   status     生效 / 已修复（C 类修复后保留，便于解释历史数据）
+#   authority  ours（以我们为准）/ wecom（以企微为准，要我们改）/ data（先补数据）
+#   direction  与企微相比系统偏高还是偏低
+#   claim      企微怎么算
+#   ours       我们怎么算（算法）
+#   basis      依据：谁、哪天、定了什么
+#   example    真实例子：账号 日期、输入 → 我们 → 企微
+#   caveat     使用这条结论时要提醒的事
+#   dates      可选：只针对特定日子的条目，日期或「起～止」，多段用「、」分隔；取证工具按它只在相关周期给出这条
+
+# 下面是示例条目，账号与日期都是虚构的。部署方按自己与企微对账查出的差异替换成真实条目；
+# 文件可以没有条目，MCP 照常启动，取证工具会明说「没有已知差异条目」。
+
+- id: R1
+  metric: WorkMinutes
+  category: B
+  status: 生效
+  authority: ours
+  direction: 系统低
+  claim: 实际工作时长按当天首末卡跨度算，含午休与全部超时
+  ours: 只算班段内的净工时：打卡区间 ∩ 班段 − 午休，每天以班次工时封顶；超出部分走加班
+  basis: 设计口径
+  example: zhangsan 2026-01-05 班次 8h、打卡 07:45–20:00，我们记 8h，企微记 12h
+  caveat: 两边同名不同义，出给薪资时用我们的口径
+
+- id: R2
+  metric: LateMinutes
+  category: A
+  status: 生效
+  authority: ours
+  direction: 系统迟到少
+  claim: 弹性班也按固定上班时刻判迟到
+  ours: 弹性班在弹性到岗区间内到岗都算准时
+  basis: 规则配置：考勤组的班次配成弹性班
+  example: lisi 2026-01-06 弹性班 08:00–09:00 到岗，08:54 到 → 我们正常，企微迟到 54
+  caveat: 班次配成固定班就与企微一致
+
+- id: R3
+  metric: EarlyLeaveMinutes
+  category: 企微
+  status: 生效
+  authority: ours
+  direction: 系统早退少
+  claim: 全天被请假覆盖仍按打卡判早退
+  ours: 全天被请假覆盖即不判早退
+  basis: 请假覆盖当天即不判早退
+  example: wangwu 2026-01-07 09:35 走、全天病假 → 我们正常，企微早退
+  caveat: 企微侧的问题，以我们为准

@@ -1,0 +1,8 @@
+# 由 gen-tls.sh 生成为 nginx/tls/tls.conf（证书放同一目录），网关多监听 443，主站与 MCP 同一张证书。
+# nginx/tls/ 里没有 *.conf 时网关只开 80。
+listen 443 ssl;
+ssl_certificate     /etc/nginx/tls/server.pem;
+ssl_certificate_key /etc/nginx/tls/server-key.pem;
+# 明文进来的页面请求跳到 https；HTTPS_PORT 不是 443 时 gen-tls.sh 会把 ":端口" 填进来
+set $hrc_tls 1;
+set $hrc_https_port "";

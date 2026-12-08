@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>JcStack.Attendance</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.AspNetCore.Mvc"/>
+    <ProjectReference Include="..\JcStack.Attendance.Application.Contracts\JcStack.Attendance.Application.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

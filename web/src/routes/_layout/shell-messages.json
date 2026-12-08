@@ -1,0 +1,60 @@
+{
+  "en": {
+    "": {
+      "Shell:Loading": "Loading…",
+      "Shell:Forbidden": "403 · Forbidden",
+      "Shell:ForbiddenHint": "You're signed in, but you don't have permission to view this page.",
+      "Shell:ForbiddenBody": "You don't have permission to access this resource.",
+      "Shell:BackHome": "Back to home",
+      "Shell:Unauthorized": "401 · Unauthorized",
+      "Shell:SessionExpired": "Your session has expired. Please sign in again.",
+      "Shell:SignIn": "Sign in",
+      "Shell:NotFound": "404 · Page not found",
+      "Shell:UnexpectedError": "Something went wrong",
+      "Shell:UnknownError": "Unknown error",
+      "Home:Welcome": "Welcome",
+      "Home:WelcomeBack": "Welcome back, {0}",
+      "Home:CurrentPeriod": "Current period",
+      "Home:RecentPeriods": "Recent periods",
+      "Home:QuickLinks": "Quick links",
+      "Home:NoPeriods": "No settlement periods yet",
+      "Home:LinkPeriods": "Period workbench",
+      "Home:LinkPeriodsDesc": "Review period status, summaries and closing",
+      "Home:LinkAssignments": "Groups and assignments",
+      "Home:LinkAssignmentsDesc": "Maintain attendance groups and employee assignments",
+      "Home:LinkPunches": "Punch records",
+      "Home:LinkPunchesDesc": "Browse imported punch records",
+      "Shell:Retry": "Retry",
+      "Shell:SignOut": "Sign out"
+    }
+  },
+  "zh-Hans": {
+    "": {
+      "Shell:Loading": "加载中…",
+      "Shell:Forbidden": "403 · 无权限",
+      "Shell:ForbiddenHint": "你已登录，但没有访问该页面的权限。",
+      "Shell:ForbiddenBody": "你没有访问该资源的权限。",
+      "Shell:BackHome": "返回首页",
+      "Shell:Unauthorized": "401 · 未登录",
+      "Shell:SessionExpired": "会话已过期，请重新登录。",
+      "Shell:SignIn": "登录",
+      "Shell:NotFound": "404 · 页面不存在",
+      "Shell:UnexpectedError": "出错了",
+      "Shell:UnknownError": "未知错误",
+      "Home:Welcome": "欢迎",
+      "Home:WelcomeBack": "欢迎回来，{0}",
+      "Home:CurrentPeriod": "当前周期",
+      "Home:RecentPeriods": "最近周期",
+      "Home:QuickLinks": "快捷入口",
+      "Home:NoPeriods": "还没有结算周期",
+      "Home:LinkPeriods": "周期工作台",
+      "Home:LinkPeriodsDesc": "查看周期状态、汇总与封账",
+      "Home:LinkAssignments": "考勤组与分配",
+      "Home:LinkAssignmentsDesc": "维护考勤组与员工分配",
+      "Home:LinkPunches": "打卡记录",
+      "Home:LinkPunchesDesc": "查看导入的打卡记录",
+      "Shell:Retry": "重试",
+      "Shell:SignOut": "注销"
+    }
+  }
+}

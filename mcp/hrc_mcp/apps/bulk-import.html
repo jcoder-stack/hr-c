@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>批量导入进度</title>
+<style>
+  :root { --bg:#fff; --fg:#1f2937; --muted:#6b7280; --line:#e5e7eb; --bar:#2563eb; --track:#eef2f7; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; --warnbg:#fef3c7; --badbg:#fee2e2; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#1c1c1e; --fg:#f3f4f6; --muted:#9ca3af; --line:#374151; --bar:#60a5fa; --track:#2b2b2b; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; --warnbg:#3b2f12; --badbg:#3f1d1d; }
+  }
+  :root[data-theme="dark"] { --bg:#1c1c1e; --fg:#f3f4f6; --muted:#9ca3af; --line:#374151; --bar:#60a5fa; --track:#2b2b2b; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; --warnbg:#3b2f12; --badbg:#3f1d1d; }
+  body { margin:0; padding:12px; font:14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--fg); }
+  /* flow-root 让子元素的外边距留在盒内，量出的高度才准 */
+  #root { display:flow-root; }
+  /* 带 display 的规则会压过 hidden 属性，统一让 hidden 生效 */
+  [hidden] { display:none !important; }
+  h1 { font-size:15px; margin:0 0 8px; font-weight:600; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:1px solid var(--line); }
+  .muted { color:var(--muted); }
+  .done { color:var(--ok); }
+  .bad { color:var(--bad); }
+  .track { height:6px; background:var(--track); border-radius:3px; overflow:hidden; margin:2px 0 6px; }
+  .fill { height:100%; background:var(--bar); }
+  #body { white-space:pre-wrap; margin-top:10px; font-size:13px; }
+  .hint { margin-top:8px; color:var(--muted); font-size:12px; }
+  #drop { border:1px dashed var(--muted); border-radius:8px; padding:18px; text-align:center; color:var(--muted); }
+  #drop.over { border-color:var(--bar); color:var(--fg); }
+  button { font:inherit; padding:4px 12px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--bar); border-color:var(--bar); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  .actions { margin-top:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .link { word-break:break-all; user-select:all; }
+  #verdict { font-weight:600; margin:2px 0 8px; }
+  .warnText { color:var(--warn); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
+  .chip { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); }
+  .chip.on { color:var(--ok); border-color:var(--ok); }
+  .chip.off { color:var(--muted); }
+  .note { font-size:13px; padding:4px 8px; border-radius:6px; margin:4px 0; border-left:3px solid; }
+  .note.error { background:var(--badbg); border-color:var(--bad); color:var(--bad); }
+  .note.warning { background:var(--warnbg); border-color:var(--warn); color:var(--warn); }
+  .note.info { border-color:var(--line); color:var(--muted); }
+  .note summary { cursor:pointer; }
+  .sub { font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div id="root">
+<h1 id="title">批量导入加载中…</h1>
+<div id="upload" hidden>
+  <div id="drop">把这个月整理好的 xlsx 拖到这里，或 <button id="pick" type="button">选择文件</button></div>
+  <input id="input" type="file" accept=".xlsx" multiple hidden>
+  <div id="chosen"></div>
+  <div class="actions"><button id="send" class="primary" type="button" disabled>上传</button></div>
+  <div class="actions" id="fallback" hidden><button id="open" type="button">在浏览器里打开上传页</button></div>
+  <div class="hint link" id="rawlink" hidden></div>
+</div>
+<div id="verdict" hidden></div>
+<div id="preview" hidden></div>
+<div id="items"></div>
+<div id="periods"></div>
+<div id="body"></div>
+<div id="startbox" hidden>
+  <label id="monthbox" class="actions" hidden><input id="monthok" type="checkbox"> <span id="monthtext"></span></label>
+  <div class="actions"><button id="start" class="primary" type="button">开始导入</button><span class="sub" id="startnote"></span></div>
+</div>
+<div class="hint" id="status"></div>
+</div>
+<script>
+// 技术参数：多久刷新一次、卡片最多自己刷新多久、单次刷新等宿主多久
+const POLL_MS = 10000;
+const LIMIT_MS = 30 * 60 * 1000;
+const CALL_TIMEOUT_MS = 15000;
+const TOOL = "hrc_bulk_import";
+const CARD_META = "cn.jcstack.hrc/card";
+// 前 5 分钟助手自己在对话里等结果（工具的 wait_seconds 累计上限），这期间出结果不用再往输入框放话
+const ASSISTANT_WAIT_MS = 5 * 60 * 1000;
+
+let nextId = 1;
+const waiting = {};
+let taskId = null;
+let started = Date.now();
+let timer = null;
+let failures = 0;
+let wasRunning = false;
+let uploadUrl = null;
+let files = [];
+let uploadedHere = false;
+// 在这张卡片上点了开始：没有人在对话里等结果，出结果就把话放进输入框
+let startedHere = false;
+let announced = false;
+
+function request(method, params) {
+  const id = nextId++;
+  window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+  return { id, promise: new Promise(resolve => { waiting[id] = resolve; }) };
+}
+
+function notify(method, params) {
+  window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+}
+
+let lastSize = "";
+function resize() {
+  const r = document.getElementById("root").getBoundingClientRect();
+  const width = Math.ceil(r.width) + 24, height = Math.ceil(r.height) + 24;
+  const key = width + "x" + height;
+  if (key === lastSize) return;
+  lastSize = key;
+  notify("ui/notifications/size-changed", { width, height });
+}
+
+function applyTheme(ctx) {
+  const theme = ctx && ctx.theme;
+  if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+}
+
+function setStatus(text) {
+  document.getElementById("status").textContent = text;
+  resize();
+}
+
+// 人话四段里只给 HR 看「结论」：回显与下一步是写给助手的
+function conclusion(answer) {
+  const m = /② 结论 ([\s\S]*?)\n③ 依据/.exec(answer || "");
+  return m ? m[1] : "";
+}
+
+function line(left, right, cls) {
+  const d = document.createElement("div");
+  d.className = "row";
+  const a = document.createElement("span");
+  a.textContent = left;
+  const b = document.createElement("span");
+  b.textContent = right;
+  if (cls) b.className = cls;
+  d.append(a, b);
+  return d;
+}
+
+function render(sc) {
+  if (sc && sc.uploadUrl && !sc.taskId) {
+    showUpload(sc);
+    return;
+  }
+  document.getElementById("upload").hidden = true;
+  // 已有未结束任务时链接工具只给任务 Id：卡片自己取一次完整状态
+  if (sc && sc.taskId && !sc.status) {
+    taskId = sc.taskId;
+    refresh();
+    return;
+  }
+  if (!sc || !sc.taskId) {
+    document.getElementById("title").textContent = "没有可显示的批量导入";
+    resize();
+    return;
+  }
+  taskId = sc.taskId;
+  // 导入完、重算没完时任务状态已是「已完成」，标题不能让人以为数字已经算好
+  const st = sc.status === "已完成" && !sc.settled ? "导入已完成，重算中" : (sc.status || "");
+  document.getElementById("title").textContent = `批量导入 ${sc.month || ""} · ${st}`;
+  const items = document.getElementById("items");
+  items.innerHTML = "";
+  for (const i of sc.items || []) {
+    if (i.excluded) continue;
+    const cls = i.outcome === "已导入" ? "done" : (i.outcome === "失败" ? "bad" : "muted");
+    items.appendChild(line(`${i.file}（${i.kind}）`, i.outcome || "", cls));
+  }
+  const periods = document.getElementById("periods");
+  periods.innerHTML = "";
+  for (const p of sc.periods || []) {
+    const pg = p.progress;
+    const right = pg ? `${p.runStatus} ${pg.done}/${pg.total} 天${pg.failed ? `，失败 ${pg.failed}` : ""}` : (p.runStatus || p.skip || "等待发起");
+    periods.appendChild(line(`核算 ${p.code}`, right, p.runStatus === "已完成" ? "done" : "muted"));
+    if (pg && pg.total) {
+      const t = document.createElement("div");
+      t.className = "track";
+      const f = document.createElement("div");
+      f.className = "fill";
+      f.style.width = Math.min(100, Math.round(pg.done * 100 / pg.total)) + "%";
+      t.appendChild(f);
+      periods.appendChild(t);
+    }
+  }
+  const pv = document.getElementById("preview");
+  pv.hidden = !sc.preview;
+  items.hidden = periods.hidden = !!sc.preview;
+  document.getElementById("body").textContent = sc.preview ? "" : conclusion(sc.answer);
+  if (sc.preview) showPreview(sc, pv);
+  showVerdict(sc);
+  if (sc.settled) {
+    stop();
+    setStatus(wasRunning ? "已出结果。" : "");
+    const preview = sc.status === "待确认";
+    // 导入结果要助手接着讲（待绑定账号、失败原因怎么处理）：卡片上开始的马上放，对话里开始的等助手不再等了才放
+    if (!preview && wasRunning && (startedHere || Date.now() - started >= ASSISTANT_WAIT_MS)) announce("批量导入有结果了，帮我看看");
+    showStart(sc);
+  } else {
+    wasRunning = true;
+    schedule();
+  }
+  resize();
+}
+
+// 能不能开始只按系统已有的判断说：阻止项挡住开始，月份对不上要 HR 先确认；不替 HR 下其他结论
+function showVerdict(sc) {
+  const v = document.getElementById("verdict");
+  v.hidden = sc.status !== "待确认";
+  if (v.hidden) return;
+  const blockers = sc.blockers || [], months = sc.monthWarnings || [];
+  // 不挡开始、但导入时这些行会失败的条目
+  const failing = ((sc.preview || {}).notices || []).filter(n => n.level === "error").length - blockers.length;
+  v.className = blockers.length ? "bad" : (months.length || failing > 0 ? "warnText" : "done");
+  v.textContent = blockers.length ? `不能开始导入：有 ${blockers.length} 个阻止项，处理后才能开始`
+    : months.length ? "所属月份和花名册文件名对不上：先确认月份，再开始导入"
+    : failing > 0 ? `可以开始导入，但有 ${failing} 条要处理：不处理的话这些行导入时会失败`
+    : "没有阻止项，可以开始导入；开始前先看一遍下面的提示";
+}
+
+const LEVEL = { error: "要处理", warning: "请留意", info: "说明" };
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// 待确认时按条显示：红色挡住开始或这些行会失败，橙色要 HR 留意；长的默认收起
+function showPreview(sc, pv) {
+  const p = sc.preview;
+  pv.innerHTML = "";
+  const chips = el("div", "chips");
+  for (const c of p.checklist || []) chips.appendChild(el("span", "chip " + (c.found ? "on" : "off"), (c.found ? "✓ " : "— ") + c.kind));
+  pv.append(el("div", "sub", "这次认到的文件"), chips);
+  for (const f of p.files || []) {
+    const span = f.from || f.to ? `，数据 ${f.from || "—"}～${f.to || "—"}` : "";
+    pv.appendChild(line(`${f.file}（${f.kind}）`, f.excluded ? "已移出" : `${f.rows} 行${span}`, f.excluded ? "muted" : ""));
+  }
+  for (const t of p.trials || []) {
+    const name = t.kind === "排班" ? "排班表试运行" : "花名册试运行";
+    pv.appendChild(line(name, t.failure ? "试运行失败" : `新增 ${t.created} · 更新 ${t.updated} · 撤销 ${t.revoked} · 跳过 ${t.skipped} · 失败 ${t.failed}`,
+      t.failure || t.failed ? "bad" : ""));
+  }
+  pv.appendChild(line("导完重算", (sc.recalculatePeriods || []).join("、") || "不重算"));
+  const counts = { error: 0, warning: 0 };
+  for (const n of p.notices || []) counts[n.level] = (counts[n.level] || 0) + 1;
+  if ((p.notices || []).length) pv.appendChild(el("div", "sub", `提示：要处理 ${counts.error} 条，请留意 ${counts.warning} 条`));
+  for (const n of p.notices || []) {
+    const text = (n.file ? `${n.file}：` : "") + n.text;
+    const head = `【${LEVEL[n.level] || ""}】`;
+    if (text.length <= 60) {
+      pv.appendChild(el("div", "note " + n.level, head + text));
+      continue;
+    }
+    const d = el("details", "note " + n.level);
+    const sum = el("summary", "", head + text.slice(0, 56) + "…");
+    d.append(sum, el("div", "", text));
+    d.addEventListener("toggle", () => {
+      sum.textContent = d.open ? head + "（点此收起）" : head + text.slice(0, 56) + "…";
+      resize();
+    });
+    pv.appendChild(d);
+  }
+}
+
+// 待确认且没有阻止项时给「开始导入」；月份对不上要先勾选确认月份
+function showStart(sc) {
+  const box = document.getElementById("startbox");
+  const blockers = sc.blockers || [], months = sc.monthWarnings || [];
+  box.hidden = sc.status !== "待确认" || blockers.length > 0;
+  if (box.hidden) return;
+  const month = sc.month || "";
+  document.getElementById("monthbox").hidden = months.length === 0;
+  document.getElementById("monthtext").textContent = `我确认所属月份是 ${month}`;
+  document.getElementById("monthok").checked = false;
+  document.getElementById("start").disabled = months.length > 0;
+  document.getElementById("startnote").textContent =
+    `按上面的顺序导入，导完重算 ${(sc.recalculatePeriods || []).join("、") || "（不重算）"}；HR 花名册导入后不能回滚`;
+}
+
+async function startImport() {
+  const btn = document.getElementById("start");
+  btn.disabled = true;
+  setStatus("正在开始导入…");
+  const pv = await callTool({ change_kind: "bulk_import_start", params: { task_id: taskId } }, "hrc_preview_change");
+  const ps = pv && pv.result && pv.result.structuredContent;
+  if (!ps || !ps.previewToken) {
+    btn.disabled = false;
+    setStatus(ps ? "没能开始：" + conclusion(ps.answer || "") : "这里没法开始导入：在对话里说「开始导入」。");
+    return;
+  }
+  const ap = await callTool({ preview_token: ps.previewToken }, "hrc_apply_change");
+  const as = ap && ap.result && ap.result.structuredContent;
+  if (!as || !as.applied) {
+    btn.disabled = false;
+    setStatus(as ? "没能开始：" + conclusion(as.answer || "") : "不确定有没有开始：在对话里问「导入好了吗」核对。");
+    return;
+  }
+  startedHere = true;
+  started = Date.now();
+  document.getElementById("startbox").hidden = true;
+  setStatus("已开始导入，这里会自动显示进度。");
+  timer = setTimeout(refresh, 3000);
+}
+
+function stop() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+}
+
+function schedule() {
+  stop();
+  if (Date.now() - started > LIMIT_MS) {
+    setStatus("卡片已自动刷新 30 分钟，停止刷新；在对话里问「导入好了吗」继续看。");
+    return;
+  }
+  setStatus("每 10 秒自动刷新，最长 30 分钟。");
+  timer = setTimeout(refresh, POLL_MS);
+}
+
+// 卡片只调三个工具：看进度；HR 点了「开始导入」时，按对话里同样的流程先预览拿令牌再提交，不做别的改动
+async function callTool(args, name = TOOL) {
+  // 告诉服务端这个会话真的显示了卡片，之后给助手的话就用简短版。标记放在 _meta 不放参数：
+  // 有的宿主按缓存的工具说明核对参数，多一个参数整个调用就被拦下
+  const { id, promise } = request("tools/call", { name, arguments: args, _meta: { [CARD_META]: true } });
+  const r = await Promise.race([promise, new Promise(res => setTimeout(() => res(null), CALL_TIMEOUT_MS))]);
+  delete waiting[id];
+  return r;
+}
+
+async function refresh() {
+  const r = await callTool({ task_id: taskId });
+  const sc = r && r.result && r.result.structuredContent;
+  if (!sc || (r.result && r.result.isError)) {
+    failures += 1;
+    if (failures >= 2) {
+      setStatus("这里没法自动刷新；在对话里问「导入好了吗」看进度。");
+      return;
+    }
+    schedule();
+    return;
+  }
+  failures = 0;
+  render(sc);
+}
+
+// 出结果时把一句话放进输入框，HR 按回车由助手接着讲；宿主不一定支持，没放进去就提示照着问
+async function announce(text) {
+  if (announced) return;
+  announced = true;
+  const { promise } = request("ui/message", { role: "user", content: [{ type: "text", text }] });
+  const r = await Promise.race([promise, new Promise(res => setTimeout(() => res(null), 5000))]);
+  setStatus(r && !r.error
+    ? `已把「${text}」放进输入框，按回车发送（输入框旁的英文提示是客户端的正常提醒）`
+    : `可以直接在对话里说「${text}」`);
+}
+
+// 宿主切走再切回时会用最初的工具结果重建卡片：凭链接问传过没有，传过就换成那个任务。
+// 宿主不转发工具调用时查询要等到超时，所以先照常显示上传区，查到再换
+async function showUpload(sc) {
+  uploadUrl = sc.uploadUrl;
+  document.getElementById("title").textContent = `上传 ${sc.month || ""} 的考勤文件`;
+  document.getElementById("upload").hidden = false;
+  checkLink();
+  setStatus(sc.expiresAt ? "文件直接交给 HR.C，不经过对话；链接有时限，过期请在对话里重新要。" : "");
+}
+
+function addFiles(list) {
+  const skipped = [];
+  for (const f of list) {
+    // Office 打开文件时留下的锁文件、同名同大小的重复文件都不是要导的数据
+    if (f.name.startsWith("~$")) skipped.push(`${f.name}（Office 临时文件）`);
+    else if (files.some(x => x.name === f.name && x.size === f.size)) skipped.push(`${f.name}（已经选过）`);
+    else files.push(f);
+  }
+  drawChosen();
+  setStatus(skipped.length ? "没有加入：" + skipped.join("、") : "");
+}
+
+function drawChosen() {
+  const box = document.getElementById("chosen");
+  box.innerHTML = "";
+  files.forEach((f, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = "移除";
+    b.addEventListener("click", () => { files.splice(i, 1); drawChosen(); });
+    const row = line(f.name, "");
+    row.lastChild.replaceWith(b);
+    box.appendChild(row);
+  });
+  document.getElementById("send").disabled = files.length === 0;
+  resize();
+}
+
+async function checkLink() {
+  const r = await callTool({ upload_link: uploadUrl });
+  const found = r && r.result && !r.result.isError && r.result.structuredContent;
+  if (uploadedHere || !found) return;
+  if (found.taskId) {
+    render(found);
+  }
+  else if (found.outcome === "link_gone") {
+    document.getElementById("upload").hidden = true;
+    // 链接过期或服务重启后查不到：不能断定没传过
+    document.getElementById("title").textContent = "这个上传链接已失效";
+    setStatus("已经传过文件的，在对话里说「看看导入预览」；还没传的，在对话里重新要一个上传链接。");
+  }
+}
+
+async function upload() {
+  const send = document.getElementById("send");
+  send.disabled = true;
+  setStatus("正在上传…");
+  const form = new FormData();
+  for (const f of files) form.append("files", f, f.name);
+  let j;
+  try {
+    const r = await fetch(uploadUrl, { method: "POST", body: form });
+    j = await r.json();
+  } catch (e) {
+    // 宿主不允许卡片联网时 fetch 直接失败：退到浏览器上传
+    fallback();
+    return;
+  }
+  if (!j.ok) {
+    send.disabled = false;
+    setStatus(j.message || "上传没有成功");
+    return;
+  }
+  uploadedHere = true;
+  taskId = j.taskId;
+  started = Date.now();
+  document.getElementById("upload").hidden = true;
+  document.getElementById("title").textContent = `已收到 ${j.fileCount} 个文件，正在识别…`;
+  setStatus("识别通常一分钟内完成，这里会自动显示预览。");
+  timer = setTimeout(refresh, 3000);
+}
+
+async function fallback() {
+  document.getElementById("send").disabled = false;
+  document.getElementById("fallback").hidden = false;
+  setStatus("这里传不了文件，请在浏览器里上传。");
+}
+
+async function openInBrowser() {
+  const { promise } = request("ui/open-link", { url: uploadUrl });
+  const r = await Promise.race([promise, new Promise(res => setTimeout(() => res(null), 5000))]);
+  if (r && !r.error) {
+    setStatus("已在浏览器里打开上传页；传好后回到对话说「传好了」。");
+    return;
+  }
+  const raw = document.getElementById("rawlink");
+  raw.hidden = false;
+  raw.textContent = uploadUrl;
+  setStatus("没能打开浏览器：复制下面的链接到浏览器里打开，传好后回到对话说「传好了」。");
+}
+
+const drop = document.getElementById("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); addFiles(e.dataTransfer.files); });
+document.getElementById("pick").addEventListener("click", () => document.getElementById("input").click());
+document.getElementById("input").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+document.getElementById("send").addEventListener("click", upload);
+document.getElementById("open").addEventListener("click", openInBrowser);
+document.getElementById("start").addEventListener("click", startImport);
+document.getElementById("monthok").addEventListener("change", () => {
+  document.getElementById("start").disabled = !document.getElementById("monthok").checked;
+});
+
+window.addEventListener("message", (ev) => {
+  if (ev.source !== window.parent) return;
+  const m = ev.data;
+  if (!m || typeof m !== "object") return;
+  if (m.id !== undefined && !m.method) {
+    if (waiting[m.id]) {
+      waiting[m.id](m);
+      delete waiting[m.id];
+    }
+    return;
+  }
+  // 宿主发来的请求（如 ping、teardown）必须有回应，否则宿主会一直等
+  if (m.id !== undefined && m.method) {
+    if (m.method === "ui/resource-teardown") stop();
+    window.parent.postMessage({ jsonrpc: "2.0", id: m.id, result: {} }, "*");
+    return;
+  }
+  if (m.method === "ui/notifications/tool-result") render((m.params || {}).structuredContent);
+  else if (m.method === "ui/notifications/host-context-changed") applyTheme(m.params);
+});
+
+new ResizeObserver(resize).observe(document.getElementById("root"));
+
+request("ui/initialize", {
+  appCapabilities: {},
+  clientInfo: { name: "hrc-bulk-import", version: "1" },
+  protocolVersion: "2026-01-26",
+  capabilities: {},
+}).promise.then((r) => {
+  applyTheme(r && r.result && r.result.hostContext);
+  notify("ui/notifications/initialized", {});
+  started = Date.now();
+  resize();
+});
+</script>
+</body>
+</html>

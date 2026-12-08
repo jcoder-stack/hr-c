@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>JcStack.Attendance</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Volo.Abp.SettingManagement.Domain" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="OvertimeMachine\overtime-machine.xls" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\JcStack.Attendance.Domain\JcStack.Attendance.Domain.csproj" />
+    <ProjectReference Include="..\JcStack.Attendance.TestBase\JcStack.Attendance.TestBase.csproj" />
+  </ItemGroup>
+
+
+</Project>

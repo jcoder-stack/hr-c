@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>月历</title>
+<style>
+  :root {
+    --bg:#fff; --fg:#1f2937; --muted:#6b7280; --line:#e5e7eb; --hover:#6b7280;
+    --issue:#fde2e1; --warning:#fdebd3; --leave:#dbeafe; --ok:#e7f5e8; --rest:#f1f1ef; --none:#fafafa; --pending:#fff; --dash:#9ca3af;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#1c1c1e; --fg:#f3f4f6; --muted:#9ca3af; --line:#374151; --hover:#9ca3af;
+      --issue:#5b2523; --warning:#5a3b16; --leave:#1e3a5f; --ok:#1f3d25; --rest:#2b2b2b; --none:#232323; --pending:#1c1c1e; --dash:#6b7280;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#1c1c1e; --fg:#f3f4f6; --muted:#9ca3af; --line:#374151; --hover:#9ca3af;
+    --issue:#5b2523; --warning:#5a3b16; --leave:#1e3a5f; --ok:#1f3d25; --rest:#2b2b2b; --none:#232323; --pending:#1c1c1e; --dash:#6b7280;
+  }
+  body { margin:0; padding:12px; font:14px/1.4 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--fg); }
+  /* flow-root 让子元素的外边距留在盒内，否则末尾空状态行的上边距会溢出，量出的高度偏小 */
+  #root { display:flow-root; }
+  h1 { font-size:15px; margin:0 0 8px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; }
+  .head { text-align:center; color:var(--muted); font-size:12px; }
+  .cell { border:1px solid var(--line); border-radius:6px; padding:4px 6px; min-height:44px; cursor:default; }
+  .cell.empty { border:none; }
+  .cell.clickable { cursor:pointer; }
+  .cell.clickable:hover { outline:2px solid var(--hover); }
+  .d { font-weight:600; font-size:13px; }
+  .s { font-size:11px; opacity:.85; word-break:break-all; }
+  .issue{background:var(--issue)} .warning{background:var(--warning)} .leave{background:var(--leave)}
+  .ok{background:var(--ok)} .rest{background:var(--rest)} .none{background:var(--none)}
+  /* 未核算底色与页面相同，只靠虚线框与其他格子区分 */
+  .pending{background:var(--pending); border:1px dashed var(--dash)}
+  .hint { margin-top:8px; color:var(--muted); font-size:12px; }
+  .legend span { display:inline-block; margin-right:8px; }
+  .legend i { display:inline-block; width:10px; height:10px; border:1px solid var(--line); border-radius:2px; margin-right:3px; vertical-align:middle; }
+  .legend i.pending { border:1px dashed var(--dash); }
+</style>
+</head>
+<body>
+<div id="root">
+<h1 id="title">月历加载中…</h1>
+<div class="hint" id="headline" hidden></div>
+<div class="grid" id="grid"></div>
+<div class="hint legend" id="legend"></div>
+<div class="hint" id="tip" hidden>点某一天，让助手解释这天为什么这样判；悬停看明细</div>
+<div class="hint" id="status"></div>
+</div>
+<script>
+let nextId = 1;
+let employee = {};
+const waiting = {};
+// 宿主可能不回应 ui/message，等这么久就给出可手动照抄的提示
+const _HOST_TIMEOUT_MS = 5000;
+
+function request(method, params) {
+  const id = nextId++;
+  window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+  return { id, promise: new Promise(resolve => { waiting[id] = resolve; }) };
+}
+
+function send(method, params) {
+  return request(method, params).promise;
+}
+
+function notify(method, params) {
+  window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+}
+
+// 量内容而不是视口：documentElement 的 scroll 尺寸不小于 iframe 自身，宿主给 iframe 加边框会越报越大
+let lastSize = "";
+function resize() {
+  const box = document.getElementById("root").getBoundingClientRect();
+  const pad = 24;
+  const width = Math.ceil(box.width) + pad;
+  const height = Math.ceil(box.height) + pad;
+  const key = width + "x" + height;
+  if (key === lastSize) return;
+  lastSize = key;
+  notify("ui/notifications/size-changed", { width, height });
+}
+
+function applyTheme(ctx) {
+  const theme = ctx && ctx.theme;
+  if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+}
+
+// 周期首日与每月 1 日带月份，跨月周期只看日号会弄错月份
+function dayLabel(date, first) {
+  const [, m, d] = date.split("-").map(Number);
+  return first || d === 1 ? `${m}/${d}` : String(d);
+}
+
+// 按实际打卡的日 / 夜放最前：轮班的人一眼看得出哪几天上夜班
+function cellText(d) {
+  const shift = d.actualShift ? d.actualShift + " " : "";
+  if (["ok", "none"].includes(d.status)) return shift.trim();
+  if (d.status === "rest" && d.summary === "休息日") return shift.trim();
+  if (!d.summary) return shift.trim();
+  return shift + (d.weekendWorkday ? "上班日 · " : "") + d.summary;
+}
+
+// 只有最近一次点击的结果可以写状态行，早先请求的迟到回应不能盖掉新状态
+let latestExplain = 0;
+
+function setStatus(text) {
+  document.getElementById("status").textContent = text;
+  resize();
+}
+
+// 今天之后与无数据的日子没有可解释的内容；今天取浏览器本地日期，仅用于展示
+function todayLocal() {
+  const n = new Date();
+  const p = (v) => String(v).padStart(2, "0");
+  return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+}
+
+async function explain(d) {
+  const text = `解释一下 ${employee.account || employee.name} ${d.date} 为什么这样判`;
+  setStatus("正在放进输入框…");
+  const { id, promise } = request("ui/message", { role: "user", content: [{ type: "text", text }] });
+  latestExplain = id;
+  const timer = setTimeout(() => {
+    if (latestExplain === id) setStatus(`没放进输入框，可以直接问：${text}`);
+  }, _HOST_TIMEOUT_MS);
+  const r = await promise;
+  clearTimeout(timer);
+  if (latestExplain !== id) return;
+  setStatus(r && r.error
+    ? "没能放进输入框：" + (r.error.message || "")
+    : "已放进输入框，按回车发送（输入框旁的英文提示是客户端的正常提醒）");
+}
+
+function render(sc) {
+  latestExplain = 0;
+  document.getElementById("status").textContent = "";
+  const title = document.getElementById("title");
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  document.getElementById("legend").innerHTML = "";
+  if (!sc || !Array.isArray(sc.days)) {
+    title.textContent = "没有可显示的月历";
+    document.getElementById("tip").hidden = true;
+    resize();
+    return;
+  }
+  employee = sc.employee || {};
+  title.textContent = `${employee.name || ""} / ${employee.account || ""} · ${sc.period || ""}`;
+  // 月度指标与月历在同一个工具里：卡片顶部一句话给出这个月的结论
+  const headline = document.getElementById("headline");
+  headline.hidden = !sc.headline;
+  headline.textContent = sc.headline || "";
+  document.getElementById("tip").hidden = false;
+
+  for (const w of ["一", "二", "三", "四", "五", "六", "日"]) {
+    const h = document.createElement("div");
+    h.className = "head";
+    h.textContent = w;
+    grid.appendChild(h);
+  }
+  for (let i = 1; i < (sc.firstWeekday || 1); i++) {
+    const e = document.createElement("div");
+    e.className = "cell empty";
+    grid.appendChild(e);
+  }
+  const today = todayLocal();
+  sc.days.forEach((d, i) => {
+    const c = document.createElement("div");
+    const clickable = d.status !== "none" && d.date <= today;
+    c.className = "cell " + d.status + (clickable ? " clickable" : "");
+    const num = document.createElement("div");
+    num.className = "d";
+    num.textContent = dayLabel(d.date, i === 0);
+    const text = document.createElement("div");
+    text.className = "s";
+    text.textContent = cellText(d) + (d.corrected ? "（已纠正）" : d.confirmed ? "（确认无误）" : "");
+    c.append(num, text);
+    c.title = d.detail || "";
+    if (clickable) c.addEventListener("click", () => explain(d));
+    grid.appendChild(c);
+  });
+
+  const legend = document.getElementById("legend");
+  for (const [k, v] of Object.entries(sc.legend || {})) {
+    const s = document.createElement("span");
+    const i = document.createElement("i");
+    i.className = k;
+    s.append(i, v);
+    legend.appendChild(s);
+  }
+  resize();
+}
+
+window.addEventListener("message", (ev) => {
+  if (ev.source !== window.parent) return;
+  const m = ev.data;
+  if (!m || typeof m !== "object") return;
+  if (m.id !== undefined && !m.method) {
+    if (waiting[m.id]) {
+      waiting[m.id](m);
+      delete waiting[m.id];
+    }
+    return;
+  }
+  // 宿主发来的请求（如 ping、teardown）必须有回应，否则宿主会一直等
+  if (m.id !== undefined && m.method) {
+    window.parent.postMessage({ jsonrpc: "2.0", id: m.id, result: {} }, "*");
+    return;
+  }
+  if (m.method === "ui/notifications/tool-result") render((m.params || {}).structuredContent);
+  else if (m.method === "ui/notifications/host-context-changed") applyTheme(m.params);
+});
+
+new ResizeObserver(resize).observe(document.getElementById("root"));
+
+send("ui/initialize", {
+  appCapabilities: {},
+  clientInfo: { name: "hrc-calendar", version: "1" },
+  protocolVersion: "2026-01-26",
+  capabilities: {},
+}).then((r) => {
+  applyTheme(r && r.result && r.result.hostContext);
+  notify("ui/notifications/initialized", {});
+  resize();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# 安装：sudo cp cron.d-hr-c-backup /etc/cron.d/hr-c-backup && sudo chmod 644 /etc/cron.d/hr-c-backup
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# 业务数据：每日 02:00
+0 2 * * * root /opt/hr-c/backup.sh daily >> /var/log/hr-c-backup.log 2>&1
+# 附件：每月 1 日 03:00
+0 3 1 * * root /opt/hr-c/backup.sh blobs >> /var/log/hr-c-backup.log 2>&1

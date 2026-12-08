@@ -1,0 +1,48 @@
+- id: R901
+  metric: ActualAttendanceDays
+  category: B
+  status: 生效
+  authority: ours
+  direction: 系统低
+  claim: 实际出勤 = 有出勤的天，不扣请假
+  ours: 实际出勤 = 已核算的工作日 − 旷工天 − 请假天（D430）
+  basis: 设计口径（D430）
+  example: zhangsan 2026-08 应出勤 21、请假 1 → 我们 20，企微 21
+  caveat: 同名不同义，出给薪资时要讲清是扣掉假勤之后的出勤
+
+- id: R902
+  metric: LateMinutes
+  category: A
+  status: 生效
+  authority: ours
+  direction: 系统迟到少
+  claim: 按固定 08:00 判迟到
+  ours: 弹性到岗 08:00–09:00 都算准时
+  basis: A2 / A10（HR 2026-09-18）
+  example: zhangsan 2026-08-04 08:54 到 → 我们正常，企微迟到 54
+  caveat: 配成固定班就与企微一样
+
+- id: R903
+  metric: EarlyLeaveMinutes
+  dates: 2026-07-20
+  category: 企微
+  status: 生效
+  authority: ours
+  direction: 系统早退少
+  claim: 全天假勤覆盖仍按打卡判早退
+  ours: 全天被请假覆盖即不判早退
+  basis: 请假覆盖当天即不判早退
+  example: zhangsan 2026-07-20 09:35 走、全天病假 → 我们正常，企微早退 57
+  caveat: 企微侧的问题
+
+- id: R904
+  metric: AbsentMinutes
+  category: C
+  status: 已修复
+  authority: ours
+  direction: 系统早退、旷工少
+  claim: 无
+  ours: 修复前弹性班期望下班没算夹在中间的请假；修复后按工时往后累计（D440）
+  basis: 2026-09-26 逐人核对查出
+  example: 08:00 到、事假 09:00–11:30、15:00 走 → 修复前不判早退，修复后早退 150
+  caveat: 已修复，PR #157

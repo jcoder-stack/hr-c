@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>JcStack.AttendanceHost</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\JcStack.AttendanceHost.Domain\JcStack.AttendanceHost.Domain.csproj" />
+    <ProjectReference Include="..\JcStack.AttendanceHost.Application.Contracts\JcStack.AttendanceHost.Application.Contracts.csproj" />
+    <ProjectReference Include="..\..\JcStack.Attendance\src\JcStack.Attendance.Application\JcStack.Attendance.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.PermissionManagement.Application" />
+    <PackageReference Include="Volo.Abp.FeatureManagement.Application" />
+    <PackageReference Include="Volo.Abp.SettingManagement.Application" />
+    <PackageReference Include="Volo.Abp.Account.Application" />
+    <PackageReference Include="Volo.Abp.Identity.Application" />
+    <PackageReference Include="Volo.Abp.TenantManagement.Application" />
+  </ItemGroup>
+
+</Project>

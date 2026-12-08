@@ -1,0 +1,58 @@
+{
+  "folders": {
+    "items": {
+      "src": {},
+      "test": {}
+    }
+  },
+  "packages": {
+    "JcStack.Attendance.Domain": {
+      "path": "src/JcStack.Attendance.Domain/JcStack.Attendance.Domain.abppkg",
+      "folder": "src"
+    },
+    "JcStack.Attendance.Application.Contracts": {
+      "path": "src/JcStack.Attendance.Application.Contracts/JcStack.Attendance.Application.Contracts.abppkg",
+      "folder": "src"
+    },
+    "JcStack.Attendance.Application": {
+      "path": "src/JcStack.Attendance.Application/JcStack.Attendance.Application.abppkg",
+      "folder": "src"
+    },
+    "JcStack.Attendance.EntityFrameworkCore": {
+      "path": "src/JcStack.Attendance.EntityFrameworkCore/JcStack.Attendance.EntityFrameworkCore.abppkg",
+      "folder": "src"
+    },
+    "JcStack.Attendance.HttpApi": {
+      "path": "src/JcStack.Attendance.HttpApi/JcStack.Attendance.HttpApi.abppkg",
+      "folder": "src"
+    },
+    "JcStack.Attendance.HttpApi.Client": {
+      "path": "src/JcStack.Attendance.HttpApi.Client/JcStack.Attendance.HttpApi.Client.abppkg",
+      "folder": "src"
+    },
+    "JcStack.Attendance.TestBase": {
+      "path": "test/JcStack.Attendance.TestBase/JcStack.Attendance.TestBase.abppkg",
+      "folder": "test"
+    },
+    "JcStack.Attendance.EntityFrameworkCore.Tests": {
+      "path": "test/JcStack.Attendance.EntityFrameworkCore.Tests/JcStack.Attendance.EntityFrameworkCore.Tests.abppkg",
+      "folder": "test"
+    },
+    "JcStack.Attendance.Domain.Tests": {
+      "path": "test/JcStack.Attendance.Domain.Tests/JcStack.Attendance.Domain.Tests.abppkg",
+      "folder": "test"
+    },
+    "JcStack.Attendance.Application.Tests": {
+      "path": "test/JcStack.Attendance.Application.Tests/JcStack.Attendance.Application.Tests.abppkg",
+      "folder": "test"
+    },
+    "JcStack.Attendance.Domain.Shared": {
+      "path": "src/JcStack.Attendance.Domain.Shared/JcStack.Attendance.Domain.Shared.abppkg",
+      "folder": "src"
+    },
+    "JcStack.Attendance.Installer": {
+       "path": "src/JcStack.Attendance.Installer/JcStack.Attendance.Installer.abppkg",
+       "folder": "src"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+# 本机容器栈 hrc-local：叠在 docker-compose.yml 之上，只改本机与服务器不同的地方。
+# 不直接用它，统一走 local.sh（init / build / deploy / backup / restore）。
+# 应用镜像由 local.sh build 从当前检出构建、只存在本机，不经过 registry；数据库与网关用公开镜像。
+name: hrc-local
+
+services:
+  db:
+    image: postgres:16-alpine
+  host:
+    image: local/hrc-api:${TAG}
+  web:
+    image: local/hrc-web:${TAG}
+  mcp:
+    image: local/hrc-mcp:${MCP_TAG}
+  nginx:
+    image: nginx:1.25-alpine
+  migrator:
+    image: local/hrc-db-migrator:${TAG}

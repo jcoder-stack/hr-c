@@ -1,0 +1,476 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* 字体自托管，不走第三方 CDN：办公网未必连得上 Google Fonts，连不上就整套排版失效；
+   而且第三方字体源会拿到每个访问者的 IP 与访问时间，HR 系统不该外流这个。
+   按 unicode-range 切片，浏览器只取用到的那几片。 */
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/noto-sans-sc";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * 主题 = 一条藏蓝色阶（hue 259，11 级）承担全部中性、文字与动作色。
+ *
+ * 在 shadcn 原版基础上换了强调色：产品需要自己的视觉身份，而强调色正是 preset 预期被替换的那一个。
+ *
+ * 三条贯穿全表的规则：
+ *   1. 中性色不是灰。从页底到正文都落在 hue 259，彩度随变暗而爬升（0.006 → 0.097）：
+ *      浅端近乎无色好当面，深端有实打实的蓝好当墨与动作色。
+ *   2. 有颜色 = 有状态。除 status-* 五档外全表没有第二个色相，而五档只出现在药丸与告警条里。
+ *      层级由明度差与间距承担，不由颜色承担。
+ *   3. 导航轨永远比内容沉一档，当前项永远比轨浮一档。这条是语义，不是一组值——暗色下不存在
+ *      「浅色轨」，两个主题的取值不同但关系相同。
+ *
+ * 改任何一个值之后跑 `bun run check:theme`：它校验两个主题的对比度与上面第 3 条的明度序。
+ * 明度序那一组是必要的——曾有一版暗色侧栏比内容还亮、当前项比轨还暗，而对比度全程达标。
+ */
+:root {
+  --background: oklch(0.980 0.006 259);
+  --foreground: oklch(0.198 0.075 259);
+  --card: oklch(1.000 0.000 0);
+  --card-foreground: oklch(0.198 0.075 259);
+  --popover: oklch(1.000 0.000 0);
+  --popover-foreground: oklch(0.198 0.075 259);
+  --primary: oklch(0.250 0.097 259);
+  --primary-foreground: oklch(1.000 0.000 0);
+  --primary-hover: oklch(0.305 0.092 259);
+  --secondary: oklch(0.964 0.010 259);
+  --secondary-foreground: oklch(0.390 0.070 259);
+  --muted: oklch(0.964 0.010 259);
+  --muted-foreground: oklch(0.520 0.054 259);
+  --accent: oklch(0.964 0.010 259);
+  --accent-foreground: oklch(0.250 0.097 259);
+  --destructive: oklch(0.525 0.190 25);
+  --destructive-foreground: oklch(1.000 0.000 0);
+  --border: oklch(0.920 0.016 259);
+  --input: oklch(0.872 0.022 259);
+  --ring: oklch(0.250 0.097 259);
+  --highlight: oklch(0.250 0.097 259);
+  --highlight-foreground: oklch(1.000 0.000 0);
+  --row-selected: oklch(0.952 0.022 259);
+  --status-success: oklch(0.500 0.130 155);
+  --status-warning: oklch(0.520 0.130 70);
+  --status-error: oklch(0.530 0.190 25);
+  --status-info: oklch(0.523 0.150 274);
+  --status-neutral: oklch(0.513 0.020 259);
+  /* 排班表的班次分类色：同一视图里同一班次同一色，淡底深字成对使用。 */
+  --shift-1: oklch(0.925 0.030 261);
+  --shift-1-foreground: oklch(0.438 0.132 259);
+  --shift-2: oklch(0.946 0.023 153);
+  --shift-2-foreground: oklch(0.468 0.108 152);
+  --shift-3: oklch(0.932 0.033 309);
+  --shift-3-foreground: oklch(0.455 0.151 304);
+  --shift-4: oklch(0.944 0.030 66);
+  --shift-4-foreground: oklch(0.478 0.109 56);
+  --shift-5: oklch(0.949 0.021 197);
+  --shift-5-foreground: oklch(0.464 0.072 201);
+  --shift-6: oklch(0.927 0.026 360);
+  --shift-6-foreground: oklch(0.462 0.134 8);
+  --shift-7: oklch(0.945 0.032 112);
+  --shift-7-foreground: oklch(0.470 0.100 122);
+  --shift-8: oklch(0.935 0.028 232);
+  --shift-8-foreground: oklch(0.455 0.110 236);
+  --sidebar: oklch(0.964 0.010 259);
+  --sidebar-foreground: oklch(0.198 0.075 259);
+  --sidebar-muted-foreground: oklch(0.520 0.054 259);
+  --sidebar-border: oklch(0.920 0.016 259);
+  --sidebar-accent: oklch(1.000 0.000 0);
+  --sidebar-accent-foreground: oklch(0.198 0.075 259);
+  --sidebar-indicator: oklch(0.250 0.097 259);
+  --sidebar-ring: oklch(0.250 0.097 259);
+  --focus-halo: color-mix(in oklab, var(--ring) 10%, transparent);
+
+  /* 图表色沿用原值：全仓零引用，等真要做图表时再作为独立一轮设计分类色板（见 spec 已知空白）。
+     它们本来就落在蓝色系 hue 251–265，与这套藏蓝不冲突。 */
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+
+  /* 图表分类色：叠加柱、图例等实心填充，一个序列一种色相。chart-1..5 同在蓝色系，并排分不开，
+     所以另起一组。1 蓝 2 紫 3 橙 4 红 5 青，muted 是「其他 / 次要」的灰。 */
+  --series-1: oklch(0.558 0.161 262);
+  --series-2: oklch(0.573 0.162 301);
+  --series-3: oklch(0.708 0.151 65);
+  --series-4: oklch(0.587 0.175 29);
+  --series-5: oklch(0.600 0.100 190);
+  --series-muted: oklch(0.713 0.024 261);
+
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: oklch(0.165 0.038 259);
+  --foreground: oklch(0.965 0.010 259);
+  --card: oklch(0.205 0.042 259);
+  --card-foreground: oklch(0.965 0.010 259);
+  --popover: oklch(0.205 0.042 259);
+  --popover-foreground: oklch(0.965 0.010 259);
+  --primary: oklch(0.800 0.095 259);
+  --primary-foreground: oklch(0.200 0.060 259);
+  --primary-hover: oklch(0.862 0.078 259);
+  --secondary: oklch(0.268 0.040 259);
+  --secondary-foreground: oklch(0.965 0.010 259);
+  --muted: oklch(0.262 0.038 259);
+  --muted-foreground: oklch(0.712 0.028 259);
+  --accent: oklch(0.274 0.042 259);
+  --accent-foreground: oklch(0.965 0.010 259);
+  --destructive: oklch(0.700 0.170 25);
+  --destructive-foreground: oklch(0.180 0.040 25);
+  --border: oklch(0.320 0.040 259);
+  --input: oklch(0.358 0.042 259);
+  --ring: oklch(0.800 0.095 259);
+  --highlight: oklch(0.800 0.095 259);
+  --highlight-foreground: oklch(0.200 0.060 259);
+  --row-selected: oklch(0.262 0.050 259);
+  --status-success: oklch(0.720 0.150 155);
+  --status-warning: oklch(0.800 0.140 80);
+  --status-error: oklch(0.680 0.190 25);
+  --status-info: oklch(0.700 0.130 278);
+  --status-neutral: oklch(0.680 0.016 259);
+  --shift-1: oklch(0.328 0.071 261);
+  --shift-1-foreground: oklch(0.821 0.074 260);
+  --shift-2: oklch(0.306 0.044 157);
+  --shift-2-foreground: oklch(0.842 0.085 155);
+  --shift-3: oklch(0.302 0.065 299);
+  --shift-3-foreground: oklch(0.820 0.088 306);
+  --shift-4: oklch(0.305 0.041 67);
+  --shift-4-foreground: oklch(0.841 0.087 66);
+  --shift-5: oklch(0.323 0.040 198);
+  --shift-5-foreground: oklch(0.853 0.062 196);
+  --shift-6: oklch(0.295 0.048 1);
+  --shift-6-foreground: oklch(0.809 0.089 3);
+  --shift-7: oklch(0.305 0.045 115);
+  --shift-7-foreground: oklch(0.845 0.085 115);
+  --shift-8: oklch(0.315 0.055 234);
+  --shift-8-foreground: oklch(0.835 0.075 232);
+  --sidebar: oklch(0.140 0.038 259);
+  --sidebar-foreground: oklch(0.940 0.012 259);
+  --sidebar-muted-foreground: oklch(0.700 0.030 259);
+  --sidebar-border: oklch(0.268 0.042 259);
+  --sidebar-accent: oklch(0.252 0.050 259);
+  --sidebar-accent-foreground: oklch(0.978 0.006 259);
+  --sidebar-indicator: oklch(0.800 0.095 259);
+  --sidebar-ring: oklch(0.800 0.095 259);
+  --focus-halo: color-mix(in oklab, var(--ring) 16%, transparent);
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+  --series-1: oklch(0.697 0.134 262);
+  --series-2: oklch(0.721 0.143 301);
+  --series-3: oklch(0.784 0.137 70);
+  --series-4: oklch(0.691 0.159 27);
+  --series-5: oklch(0.740 0.100 190);
+  --series-muted: oklch(0.560 0.030 262);
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --font-sans: 'Inter Variable', sans-serif;
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-error: var(--status-error);
+  --color-status-info: var(--status-info);
+  --color-status-neutral: var(--status-neutral);
+  --color-shift-1: var(--shift-1);
+  --color-shift-1-foreground: var(--shift-1-foreground);
+  --color-shift-2: var(--shift-2);
+  --color-shift-2-foreground: var(--shift-2-foreground);
+  --color-shift-3: var(--shift-3);
+  --color-shift-3-foreground: var(--shift-3-foreground);
+  --color-shift-4: var(--shift-4);
+  --color-shift-4-foreground: var(--shift-4-foreground);
+  --color-shift-5: var(--shift-5);
+  --color-shift-5-foreground: var(--shift-5-foreground);
+  --color-shift-6: var(--shift-6);
+  --color-shift-6-foreground: var(--shift-6-foreground);
+  --color-shift-7: var(--shift-7);
+  --color-shift-7-foreground: var(--shift-7-foreground);
+  --color-shift-8: var(--shift-8);
+  --color-shift-8-foreground: var(--shift-8-foreground);
+  --color-row-selected: var(--row-selected);
+  --color-primary-hover: var(--primary-hover);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+
+  /* 前两个字族是本仓库自托管的变量字体（见顶部 @fontsource 导入），随构建产物落盘，不依赖
+     访问者本机装了什么，也不依赖第三方 CDN。刻意把 Noto Sans SC Variable 排在 system-ui 之前，
+     是为了让各操作系统上的汉字都由同一支字体渲染，而不是 mac 落到苹方、Windows 落到雅黑；
+     代价是每个访问者都要下载 CJK 分片，内网 HR 系统一次缓存可以接受。
+     这不会伤到西文：字体回退是逐字形的，Inter 分片没到时下一跳是 Noto 的拉丁字形（fontsource
+     的 Noto Sans SC 也覆盖 latin），不是苹方。模板给的系统链整条留在后面兜底。 */
+  --font-sans: "Inter Variable", "Noto Sans SC Variable", "Inter", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+    monospace;
+
+  /* 密度：后台的正文基线是 13px，不是原版的 14px。这是整套主题里唯一为「更密」付的代价，
+     其余密度都由组件自己的类决定（h-9 控件、gap-5 字段、表格行高 h-10）。 */
+  --text-sm: 0.8125rem;
+  --text-2xs: 0.6875rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/*
+ * 定制层 —— 靠 shadcn 原语自带的 data-slot 选中，组件文件保持官方原样，`shadcn add` 更新
+ * 不冲突、新装的组件自动继承。
+ *
+ * 收录标准比以前严：只放**原版给不了、且帮助信息传达**的规则。观感类的（圆形图标钮、五层
+ * 模态阴影、浮层另换面与圆角）一律不再收——那类规则正是上一版踩坑最多的地方。
+ */
+
+/* 聚焦：1px 实边框 + 3px 同色光晕。
+ *
+ * 原语写的是 `focus-visible:border-ring` + `ring-ring/50` + `ring-[3px]`（全仓 10 处）。
+ * 那圈 50% 的光晕在任何主题下都到不了 3:1 —— 承担对比度的从来只有那圈实边框。这里把光晕
+ * 压到同色 10%（暗色 16%，深底吃掉的对比更多），让它只做品牌气息，不假装在做无障碍。
+ *
+ * 光晕必须与边框同色。试过深色边框配另一支颜色的光晕，读出来是两个不相干的环套在一起，
+ * 而不是一圈带柔边的框。
+ *
+ * 做法是只覆盖 `--tw-ring-color`（`ring-ring/50` 编译出来就是它），所以原语一个字都不用动，
+ * 也不需要 !important —— 未分层的规则本来就压过 Tailwind 的 utilities 层。 */
+*:focus-visible,
+/* 复合控件（目前只有 input-group）把环画在容器上而不是聚焦元素上：
+   `has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50`。容器自己不是
+   `:focus-visible`，所以上面那条选择器够不着它，它会保留原版那圈 50% —— 于是带按钮的输入框
+   比普通输入框重一档，同一页上两种聚焦观感。 */
+*:has(> [data-slot="input-group-control"]:focus-visible) {
+  --tw-ring-color: var(--focus-halo);
+}
+
+/* 侧栏是例外：`sidebar.tsx` 的五处焦点写的是 `focus-visible:ring-2` + `ring-sidebar-ring`，
+ * **没有配实边框**——那圈环本身就是唯一的指示。把它一起压到 10% 等于把它变没。
+ * 上面那条压光晕的前提是「另有实边框扛 3:1」，这里前提不成立，所以还它满不透明度。 */
+[data-slot^="sidebar-"]:focus-visible {
+  --tw-ring-color: var(--sidebar-ring);
+}
+
+/* 浏览器自动填充的底色。
+ *
+ * Chrome 只给 `<input>` 元素本身刷那层浅蓝，而 input-group 的圆角边框包着 input 加尾部按钮——
+ * 于是密码框里出现一块方形蓝底，右边眼睛按钮那截还是白的，看着像控件裂开了。普通输入框没有这个
+ * 问题，因为那里 input 就是控件本身。
+ *
+ * `-webkit-box-shadow` 内阴影是唯一能盖住它的办法（`background` 会被 UA 样式赢过去）。取
+ * `--card` 而不是透明：内阴影没有「透明」这个选项，而本产品的输入框都长在卡片、抽屉或浮层上，
+ * 这三者在两个主题里都是同一支面。 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--card) inset;
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+}
+
+/* 侧栏当前项：原语给的那块 `sidebar-accent` 底（这套主题里是一片比轨更浮的面）之外，
+ * 再加左侧 2px 指示条。
+ *
+ * 只有底没有条时，「我在哪」在长导航里读不出来；只有条没有底时，条得粗到难看才够醒目。
+ * 两者一起，各自都可以很轻。
+ *
+ * 指示条单独给一个令牌而不是复用 primary：浅色下轨是浅的、条用主色藏蓝；暗色下轨已经很深、
+ * 主色是浅蓝。两个主题要的不是同一个值，关系才是同一个。
+ *
+ * **挂在 li 上，不能挂在按钮上。** 两个按钮原语都带 `overflow-hidden`，挂在按钮上的
+ * ::before 一旦是负偏移就被它自己裁掉——计算样式里有，屏幕上从来没有。外层 li 本身就是
+ * `position: relative`，是现成的锚点。
+ *
+ * 二级项的条压在 `SidebarMenuSub` 那条 border-l 上（-0.625rem 正好是它的 px-2.5），
+ * 读作「树线的这一段被点亮」，而不是又多出一条平行的线。 */
+[data-slot="sidebar-menu-item"]:has(> [data-active="true"])::before,
+[data-slot="sidebar-menu-sub-item"]:has(> [data-active="true"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.25rem;
+  width: 2px;
+  border-radius: 9999px;
+  background: var(--sidebar-indicator);
+}
+[data-slot="sidebar-menu-item"]:has(> [data-active="true"])::before {
+  left: -0.5rem;
+}
+[data-slot="sidebar-menu-sub-item"]:has(> [data-active="true"])::before {
+  left: -0.625rem;
+}
+[data-slot="sidebar-menu-sub-button"][data-active="true"] {
+  font-weight: var(--font-weight-medium);
+}
+
+/* 用户区与导航之间一条发丝线。
+ *
+ * 导航列表是可滚动的（`sidebar-content` 是 overflow-y: auto），而用户区固定贴在底部——
+ * 没有这条线时它读起来像列表里最后一个导航项，滚动到底更分不清。线标的是「这条以下属于外壳，
+ * 不属于列表」。
+ *
+ * 只给底部这一条，顶部标识区不给：那里紧接着的是搜索框，它自带边框，再加一条线就是两条平行线。 */
+[data-slot="sidebar-footer"] {
+  border-top: 1px solid var(--sidebar-border);
+}
+
+/* 单选 toggle（视图 / 模式切换，全仓六处）的选中态。
+ *
+ * 原语默认是 `data-[state=on]:bg-accent`。这套主题里 accent 是 navy-100，压在抽屉底上只有
+ * **1.05:1** —— 选中和未选中在物理上分不出来，而这几处是「我在看哪个视图」的唯一信号。
+ *
+ * 不用主色填充：主色是动作色，含义是「点这里」。把它填进一个表示「你在哪」的段里，会让品牌色
+ * 在这个上下文里获得一个数据含义，正是 `有颜色 = 有状态` 那条规则要防的泄漏。同理，分页的
+ * 当前页也是中性的。所以这里用中性墨边 + 字重，颜色一点不多花。
+ *
+ * 55% 是解出来的：浅色对抽屉底 4.09、暗色对卡片 5.62，两边都过 3:1。40% 在浅色只有 2.59。
+ *
+ * 只打单选。Radix 给单选 `role="radio"`（父级 radiogroup）、给多选 `aria-pressed`（父级
+ * toolbar），所以这条选择器不会碰到考勤组表单里那个多选的休息日星期 —— 那里的选中态是
+ * 「muted + 删除线」，刻意表达「这天不上班」，不能被这条规则盖掉。 */
+[data-slot="toggle-group"][role="radiogroup"] [data-slot="toggle-group-item"][data-state="on"] {
+  border-color: color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: var(--foreground);
+  font-weight: var(--font-weight-medium);
+}
+
+/* 相连的段（spacing=0）除首段外都没有左边框，段间那条线是前一段的右边框，上面的墨边染不到它，
+ * 选中非首段时左侧会缺一条。补回 1px 左边框并左移 1px 盖住前一段的右边框，布局宽度不变。 */
+[data-slot="toggle-group"][role="radiogroup"]
+  [data-slot="toggle-group-item"][data-spacing="0"][data-variant="outline"][data-state="on"]:not(:first-child) {
+  border-left-width: 1px;
+  margin-left: -1px;
+}
+
+/* 字段内部收紧到 6px：标签、说明、控件、错误是同一件东西的四个部分，而字段与字段之间是
+   20px。原语给的 12px 对 16px 差得太近，读不出「哪些属于同一个字段」。 */
+[data-slot="field"] {
+  gap: 0.375rem;
+}
+
+/* 单元格不出纵向内距——行高由密度档位声明（舒适 40px / 紧凑 32px）。内距若再加一遍，行高
+   就又变回「内容有多高就多高」，而一行里唯一超过 20px 的元素是行尾那个菜单钮，于是它会
+   单独决定整张表的密度。 */
+[data-slot="table-cell"] {
+  padding-block: 0;
+}
+
+/* 行栅格与工具条、分页脚共处一张卡片，三者共用同一条左右边界，取 16px。
+ *
+ * 单元格的 8px 内边距是列与列之间的间隙，两列之间因此是 16px。外侧若只给 8px，就成了列间距的
+ * 一半，眼睛直接拿两者对比，首列看上去被挤在边框上。外边距取到与列间距相等，栅格从左到右
+ * 才是匀的，16px 也正好落在 8px 的节奏上（12px 不落）。
+ *
+ * 内边距给在单元格而不是滚动容器上：行栅格可以横向滚动，容器的内边距会跟着滚走。
+ */
+[data-slot="table-head"]:first-child,
+[data-slot="table-cell"]:first-child {
+  padding-left: --spacing(4);
+}
+
+[data-slot="table-head"]:last-child,
+[data-slot="table-cell"]:last-child {
+  padding-right: --spacing(4);
+}
+
+/* 抽屉回到 200ms。原语是开 500ms、关 300ms，开场比产品里第二慢的动画还慢 2.5 倍——
+   抽屉是导航，不是演出。 */
+[data-slot="sheet-content"] {
+  animation-duration: 200ms;
+}
+
+/* 表头的字号按文字系统分开给。
+ *
+ * 西文表头用 11px 全大写：大写字母的 cap-height 约为字号的 0.72，而混排文本的 x-height
+ * 只有 0.52 —— 大写变换补偿掉了那点字号差。这也是「11–12px 大写表头」这个西文惯例成立的前提。
+ *
+ * CJK 没有大小写变换，`uppercase` 是空转，那份补偿也就不存在：11px 汉字对着 13px 汉字
+ * 就是实打实小一号。所以中日韩回到 13px，区分改由字重与颜色承担。
+ */
+:lang(zh) [data-slot="table-head"],
+:lang(ja) [data-slot="table-head"],
+:lang(ko) [data-slot="table-head"] {
+  font-size: var(--text-sm);
+  text-transform: none;
+}
+
+/* Radix 系 modal(Sheet/Dialog)打开时把 body 设为 pointer-events:none,只恢复自己的内容;
+ * Base UI 的 combobox 弹层 portal 在 body 下、dialog 外,整个弹层因此点不中(键盘可用,鼠标全哑)。
+ * 子元素显式 auto 可覆盖父级的 none,这里统一恢复。 */
+[data-slot="combobox-content"] {
+  pointer-events: auto;
+}
+
+/* 降低动效偏好：取消位移与缩放，只留不透明度，时长压到 100ms。
+ *
+ * 不用「把所有动画时长归零」那记通用大锤——那会连淡入一起砍掉，界面变成硬切，用户就失去了
+ * 「刚才发生了什么」这个信号；这条偏好要的是别动，不是别提示。tw-animate-css 的进出动画由
+ * 这几个变量驱动，把位移/缩放/旋转/模糊归位就只剩淡入淡出。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-rotate: 0 !important;
+    --tw-enter-blur: 0 !important;
+    --tw-exit-blur: 0 !important;
+    animation-duration: 100ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 100ms !important;
+  }
+  html {
+    scroll-behavior: auto !important;
+  }
+}

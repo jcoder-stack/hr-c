@@ -1,0 +1,11 @@
+node_modules
+dist
+.tanstack
+.git
+.env
+.vscode
+.claude
+.superpowers
+test
+docs
+**/.DS_Store

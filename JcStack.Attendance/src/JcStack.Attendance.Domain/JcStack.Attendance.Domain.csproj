@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>JcStack.Attendance</RootNamespace>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.Ddd.Domain"/>
+    <PackageReference Include="Volo.Abp.BackgroundJobs" />
+    <PackageReference Include="Volo.Abp.BackgroundJobs.Abstractions" />
+    <PackageReference Include="Volo.Abp.BackgroundWorkers" />
+    <PackageReference Include="Volo.Abp.BlobStoring" />
+    <PackageReference Include="Volo.Abp.Features" />
+    <PackageReference Include="MiniExcel" />
+    <PackageReference Include="ExcelDataReader" />
+    <ProjectReference Include="..\JcStack.Attendance.Domain.Shared\JcStack.Attendance.Domain.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="JcStack.Attendance.Domain.Tests" />
+    <InternalsVisibleTo Include="JcStack.Attendance.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="JcStack.Attendance.Application.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,17 @@
+**/bin
+**/obj
+**/node_modules
+.git
+.github
+.claude
+.cursor
+.superpowers
+.venv
+web
+mcp
+docs
+test
+etc
+**/appsettings.secrets.json
+**/*.pfx
+**/.DS_Store

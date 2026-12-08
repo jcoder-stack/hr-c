@@ -1,0 +1,143 @@
+# 异常候选原因库（系统内部知识）。MCP 的 hrc_list_anomaly_causes 直接读这份，模型分析异常时逐条对证；
+# 这里只写「往哪查、怎么对证」，不写任何业务参数的数值，也不写某个月的结论。
+# 新发现的原因经 HR 核实后加在这里，改完重新发布 MCP；技能不用改。
+#
+# 格式与 external/wecom-differences.yaml 同一个严格子集，解析器是同目录的 anomaly_causes.py：
+# 每条以「- id:」开头，其余字段各占一行「  键: 值」，值是单行文本，不用引号、不用多行、不嵌套。
+#
+# 字段
+#   id       C 编号，只增不改；只出现在结构化输出里，不念给 HR
+#   name     原因名称
+#   looks    数据上是什么样子：看取证工具的哪些字段（全局 = hrc_get_anomaly_landscape，单人 = hrc_get_employee_evidence）
+#   against  常见反证：哪些事实说明不是它
+#   verify   HR 怎么核实：看企微、问谁、打开 HR.C 哪个页面
+#   fix      核实无误后的处理方向；只说方向，要不要改、改完要不要重算由 HR 决定
+#   related  相关的企微已知差异（external/wecom-differences.yaml 的 R 编号，顿号分隔），没有写「无」
+
+- id: C1
+  name: 某天的日历设错
+  looks: 全局 days 里某天 ratioToMedian 远高于其他日子，整天旷工集中在一个或几个组（days[].byGroup），当天 days[].calendar 有调休上班、公司放假之类的条目，或 days[].dayKinds 与这些组平时的作息不符；单人看 days[].kind
+  against: 当天这些人的排班是例外排班定的（days[].decidedBy、byGroup[].decidedBy 里的员工 / 考勤组排班覆盖），日历对这些人不起作用，要看例外排班本身；同一天别的组大多正常打卡，说明日历对它们是对的；被推测应休息的组当天仍有不少人打卡；当天的日历条目所在日历已停用（calendar 里 isActive 为 false），说明这条并没有生效，要另看是哪本日历在起作用
+  verify: 查公司当月的放假或调休通知；在企微后台看当天各规则的排班；在 HR.C 的节假日日历页看这一天的条目与启用状态
+  fix: 先看当天哪些组、哪些人仍有打卡（hrc_get_day_roster 的 punched），问 HR 要不要给这些人登记例外排班上班、用什么班次，不登记的话这些人当天的卡会变成休息日打卡；HR 定了再先登记例外排班（现在排班一样也能登记，用来钉住），再改节假日日历；都提交后要不要重算由 HR 决定
+  related: 无
+
+- id: C2
+  name: 考勤组分错
+  looks: 单人 peers.own 与同部门多数人所在的组（peers.groups）不同；nearestShift 在多数工作日给出别的班次（profile.shiftComparison.nearerShiftDates）；days[].unattributedPunches 多，卡落不进所排班次的窗口；异常从某段分配开始（assignments 与 firstIssueDate）
+  against: 同部门本来就分在好几个组；只在零星几天更贴近别的班次；nearestShift.tiedShifts 并列时说明分不出该是哪个班次
+  verify: 问主管此人实际上哪个班；在企微看此人每天的所属规则；在 HR.C 员工档案看分配记录的来源（花名册、手工、规则）与生效日
+  fix: 改分配（手工分配或花名册），先预览影响
+  related: 无
+
+- id: C3
+  name: 实际上夜班却按白天班排
+  looks: 单人 overnightMatch 在多数工作日出现且差值小（profile.shiftComparison.overnightNearerDates）；同部门有人在夜班组
+  against: overnightMatch 只在零星几天出现、差值较大，更像白天晚走、次日早到；当天上午也有上班卡
+  verify: 问主管此人是否上夜班、怎么轮换；在企微看此人每天的所属规则
+  fix: 分到夜班组或登记轮班、例外排班，先预览影响
+  related: 无
+
+- id: C4
+  name: 班次时段设错
+  looks: 全局 groups 里某组 × 班次的首卡偏移（offset 的 median 一般值）明显偏离 0、q1 到 q3 的范围又窄（全组普遍晚或早同一幅度），lateRate 远高于其他组；单人 profile 的 offsetFromExpected 与 plannedStarts
+  against: 首卡偏移的一般值接近 0，迟到只集中在少数几个人；自由打卡、弹性班按 offsetNote 理解，弹性窗口内到岗不算偏移
+  verify: 问组负责人实际几点上下班；在 HR.C 班次页看这个班次的时段与弹性设置
+  fix: 改班次时段，先看影响面预览
+  related: 无
+
+- id: C5
+  name: 临时调班没登记
+  looks: 个别日子的打卡贴合另一个班次（nearestShift 只出现在少数日期），按当天应到应走算的差值（plannedDiff）明显大于另一个班次的差值，当天 decidedBy 不是排班覆盖；profile.pairedWeeks 里同一周休息日有卡、工作日旷工
+  against: 这些日子有请假、外出或出差单据覆盖；当天已有排班覆盖
+  verify: 问主管那几天是否调过班；在企微看当天的所属规则
+  fix: 登记例外排班（排班覆盖），先预览影响
+  related: 无
+
+- id: C6
+  name: 大小周或轮换排反、排错
+  looks: 大小周上班的周六整天旷工集中在某个组，同组另一些周六正常；单人 profile.pairedWeeks 成对出现（该上班的周没卡、该休息的周有卡）
+  against: 当天这个组大多数人正常打卡
+  verify: 对照企微的大小周规则与起始周；问 HR 当月哪几个周六上班
+  fix: 改考勤组的大小周起始周或轮换设置，先预览影响
+  related: 无
+
+- id: C7
+  name: 离职没登记
+  looks: 全局 silent 里最后打卡日早、employment 没有离职日期、coveredBy 为空、accountBound 为真；silentSummary 的 noneOfThese；单人 silence 同理
+  against: 有已通过的长假或出差覆盖（coveredBy）；settlementModes 是全勤推定或人工核算；employment 已有离职日期；仍在最近一次花名册里（inLatestRoster 为真，花名册即完整名单，在册即在职）
+  verify: 问主管是否还在岗；对照最新花名册与企微通讯录、离职记录
+  fix: 登记离职日期（花名册或单人登记离职），先预览影响
+  related: 无
+
+- id: C8
+  name: 入职或离职日期不对
+  looks: 全局 boundary 或单人 boundary 里登记日与首次 / 最后打卡日相差（gapDays），空档里的天有异常（issueDaysInGap）；单人 punchDatesOutside 有日子，即登记入职日之前、离职日之后还在打卡（这种登记错不会产生异常，只会少算出勤）
+  against: 空档里的天有已通过的请假 / 出差（coveredDaysInGap）；gapDays 为 0，首末打卡与登记日期吻合；空档只是周末或休息日、没有异常
+  verify: 对照入离职手续上的实际日期；问 HR 花名册上的日期从哪来
+  fix: 改入职或离职日期（花名册），先预览影响
+  related: 无
+
+- id: C9
+  name: 企微账号没绑或绑错
+  looks: accountBound 为假，或 sameNameUnbound 里有同名的待绑定账号；整月无卡但同名账号有打卡
+  against: 账号已绑定且没有同名的待绑定账号
+  verify: 在 HR.C 待绑定账号页看同名账号；问本人企微账号是否换过
+  fix: 绑定或改绑账号，先预览；要不要重新导入或重算由 HR 决定
+  related: 无
+
+- id: C10
+  name: 单据还在审批
+  looks: 全局 pending 里有这个人这天；单人 days[].requests 里状态为审批中（含补卡单）
+  against: 单据已通过或已驳回
+  verify: 在企微看审批进度
+  fix: 等审批结果；通过后要不要重新导入由 HR 决定
+  related: 无
+
+- id: C11
+  name: 与企微的已知差异
+  looks: 全局或单人 related 里有条目，企微怎么算、我们怎么算与这里的异常对得上；哪些归入「已知」、哪些仍作为发现列出，按技能里的规则看条目的 category 与 authority
+  against: 条目里写的日期、组、人或场景与这里对不上
+  verify: 按条目的依据与真实例子核对
+  fix: 按条目写的以谁为准与改法处理
+  related: 全部
+
+- id: C13
+  name: 假勤按口径折算
+  looks: 单人 days[].adjustedRequests 里 fragmentedOnly 为假的条目：单据班内时长（rawMinutes）与系统计入（effectiveMinutes）不同，reason 写了起步、取整或与相连请假合算；HR 看到的请假时长或扣减与企微、与员工自己算的对不上
+  against: 只有 fragmentedOnly 为真的条目，分钟没被改；当天的异常与单据时段无关
+  verify: 在 HR.C 考勤组页看这类假勤的起步与取整口径；全员被折算的单用 hrc_list_adjusted_requests 看；与员工核对单据上的实际时段
+  fix: 折算是按已配置的口径算的，口径要不要改由 HR 决定；改口径先预览影响
+  related: 无
+
+- id: C14
+  name: 数据没导全或数字过时
+  looks: 只认对得上的那一类数据：补卡没覆盖整个周期，只解释覆盖区间之外的缺卡天；请假 / 外出 / 出差没导过或没覆盖，只解释覆盖之外、当天没打卡的旷工或缺卡天；排班表没覆盖整个周期，只解释靠排班表导入排班的人在覆盖之外的天（这些天的排班来源是员工排班覆盖，或分配来自手工分配）；有行因账号未关联被跳过，只解释被跳过的那些人；跨周期看 periodCompleteness 里那一期标了数字可能已过时
+  against: 异常日的排班来源是考勤组排班规律、节假日日历或考勤组排班覆盖（与排班表导入无关）；异常是迟到、早退这类有打卡的判定（与补卡、请假没导全无关）；异常日落在对应数据的覆盖区间里；dataCompleteness 没有提示
+  verify: 在 HR.C 周期工作台看本周期数据齐备度与导入记录；对照企微导出时选的时间范围；hrc_get_period_status 看这个月的状态
+  fix: 补导对应的数据（补卡、请假、外出、出差、排班表）；数字过时的周期补导或改完后要不要重算由 HR 决定
+  related: 无
+
+- id: C12
+  name: 确实缺勤或个人情况
+  looks: 以上各条都对不上，异常分散在个人身上，没有共同的日期、组或班次
+  against: 有共同规律时先看上面各条
+  verify: 问本人或主管
+  fix: 走申诉、补卡、补假流程，或维持原判
+  related: 无
+
+- id: C15
+  name: 轮班或临时调班没登记（排白打夜）
+  looks: 单人 days[].issueFlags 连续多天是班次与打卡不符（ShiftMismatch），当天被挑作上班卡的是员工自己的下班卡；按实际打卡看这些天是夜班（上班卡在晚上、下班卡在次日早上），而排的是白班；企微这些天的所属规则多是晚班规则
+  against: 只有零星一天、且两张卡都记成同一侧（企微把卡的上下班标错），这更像个别打卡问题而不是轮班；自由打卡班不会出现这类异常
+  verify: 问主管此人这段时间是不是在上夜班、几号换的班；在企微看这些天的所属规则与班次；在 HR.C 个人考勤日历切到打卡视角看日 / 夜标签
+  fix: 在排班异常或排班页把这些天排成实际的班次后重算；排班本来就对的，逐天确认无误（确认后按排班计入出勤、工时、请假与判罚；处理前这些天整天不计）
+  related: 无
+
+- id: C16
+  name: 企微日报缺失
+  looks: 同一个考勤组的人从同一天起，企微日报里没有这个人的记录，旷工天都排了班、系统里一张打卡也没有；周期工作台「异常」卡有「企微无记录」，个人日历的这些天有「企微无记录」标记
+  against: 员工本人在这些天有打卡
+  verify: 在企微后台看这个考勤组的规则有没有在那天前后变动，看这些人有没有被移出规则；打开「企微无打卡记录」页看每人的日期段与之前的企微规则
+  fix: 让员工补卡，补上后重算，这些天就不再算企微无记录；确实是旷工的，在「企微无打卡记录」页确认无误
+  related: 无

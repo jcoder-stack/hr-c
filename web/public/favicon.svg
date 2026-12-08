@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="HR.C">
+  <!-- 色值写死：favicon 由浏览器 chrome 渲染，拿不到 CSS 变量。改主色时这里要跟着改。
+       深藏蓝砖在浅色与暗色两种浏览器界面下都立得住，所以不做 prefers-color-scheme 分支。
+       安装图标（icon-*.png、apple-touch-icon.png）由本文件导出，改完重跑 scripts/gen-app-icons.sh；
+       manifest 的 theme_color 也是这块藏蓝。 -->
+  <rect width="64" height="64" rx="16" fill="#001E4F"/>
+  <path d="M43.66 13.34 A22 22 0 1 0 52.92 25.20" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>
+</svg>

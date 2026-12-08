@@ -1,0 +1,23 @@
+<Solution>
+    <Configurations>
+        <Platform Name="Any CPU" />
+    </Configurations>
+
+    <Folder Name="/src/">
+        <Project Path="src/JcStack.Attendance.Domain.Shared/JcStack.Attendance.Domain.Shared.csproj" />
+        <Project Path="src/JcStack.Attendance.Domain/JcStack.Attendance.Domain.csproj" />
+        <Project Path="src/JcStack.Attendance.Application.Contracts/JcStack.Attendance.Application.Contracts.csproj" />
+        <Project Path="src/JcStack.Attendance.Application/JcStack.Attendance.Application.csproj" />
+        <Project Path="src/JcStack.Attendance.EntityFrameworkCore/JcStack.Attendance.EntityFrameworkCore.csproj" />
+        <Project Path="src/JcStack.Attendance.HttpApi/JcStack.Attendance.HttpApi.csproj" />
+        <Project Path="src/JcStack.Attendance.HttpApi.Client/JcStack.Attendance.HttpApi.Client.csproj" />
+        <Project Path="src/JcStack.Attendance.Installer/JcStack.Attendance.Installer.csproj" />
+    </Folder>
+    
+    <Folder Name="/test/">
+        <Project Path="test/JcStack.Attendance.TestBase/JcStack.Attendance.TestBase.csproj" />
+        <Project Path="test/JcStack.Attendance.EntityFrameworkCore.Tests/JcStack.Attendance.EntityFrameworkCore.Tests.csproj" />
+        <Project Path="test/JcStack.Attendance.Domain.Tests/JcStack.Attendance.Domain.Tests.csproj" />
+        <Project Path="test/JcStack.Attendance.Application.Tests/JcStack.Attendance.Application.Tests.csproj" />
+    </Folder>
+</Solution>

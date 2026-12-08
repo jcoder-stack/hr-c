@@ -1,0 +1,5 @@
+/* 不走 --lpx-logo 变量：变量里的相对 url 按主题样式表的位置解析，会落到 /Themes/... 下；直接声明才相对本文件，/auth 路径基下也成立 */
+.lpx-brand-logo {
+    background-image: url('favicon.svg') !important;
+    background-position: center !important;
+}

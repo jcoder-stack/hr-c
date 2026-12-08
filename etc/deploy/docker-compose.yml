@@ -1,0 +1,176 @@
+name: ${COMPOSE_NAME:-hrc}
+
+services:
+  # 同一台机器上的其他服务若加入本网络，docker 把它们的服务名 host/web 也登记成别名，
+  # 同名就随机解析到别人的容器；本组服务之间只用 hrc- 前缀的专属别名互访。
+  # 容器名带项目名前缀（默认 hrc-xxx，本机栈 hrc-local-xxx），同一台机器上两套栈不会撞名
+  db:
+    container_name: ${COMPOSE_NAME:-hrc}-postgres
+    image: ${REGISTRY}/postgres:16-alpine
+    networks:
+      default:
+        aliases: [hrc-postgres]
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: AttendanceHost
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d AttendanceHost"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  host:
+    container_name: ${COMPOSE_NAME:-hrc}-api
+    image: ${REGISTRY}/hrc-api:${TAG}
+    networks:
+      default:
+        aliases: [hrc-api]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      # /auth 登录页直接收浏览器 Cookie，同 IP 上其他服务的 Cookie 也在里面；Kestrel 默认 32KB，与 web 一起放到 128KB
+      Kestrel__Limits__MaxRequestHeadersTotalSize: "131072"
+      # HealthChecks UI 把相对地址拼到监听地址 http://[::]:8080 上，那是不可连接的通配地址，自检每 10 秒报一次错
+      App__HealthUiCheckUrl: http://localhost:8080/health-status
+      ConnectionStrings__Default: "Host=hrc-postgres;Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};"
+      App__SelfUrl: ${PUBLIC_URL}/auth
+      App__PathBase: /auth
+      AuthServer__Authority: ${PUBLIC_URL}/auth
+      AuthServer__McpResource: ${PUBLIC_URL}/mcp
+      # 容器内网走明文 HTTP，不关掉传输层强制则 OpenIddict 拒发 token
+      AuthServer__RequireHttpsMetadata: "false"
+      AuthServer__CertificatePassPhrase: ${AuthServer__CertificatePassPhrase}
+      StringEncryption__DefaultPassPhrase: ${StringEncryption__DefaultPassPhrase}
+      # 企微接口经正向代理出网（固定公网 IP）时填代理地址；留空即直连
+      Attendance__WeCom__Proxy: ${WECOM_PROXY:-}
+    volumes:
+      # 证书不打进镜像：镜像会进 registry
+      - ./secrets/openiddict.pfx:/app/openiddict.pfx:ro
+      - hostlogs:/app/Logs
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health-status"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  web:
+    container_name: ${COMPOSE_NAME:-hrc}-web
+    image: ${REGISTRY}/hrc-web:${TAG}
+    networks:
+      default:
+        aliases: [hrc-web]
+    restart: unless-stopped
+    depends_on:
+      host:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      NODE_ENV: production
+      PORT: "3000"
+      # Cookie 只按主机名隔离、不分端口：同一主机上其他服务的 Cookie 也会带过来，
+      # 超过 Node 默认 16KB 请求头上限就回 431。放到 128KB，单条 Cookie 另受 nginx large_client_header_buffers（64k）限制
+      NODE_OPTIONS: "--max-http-header-size=131072"
+      # discovery 校验响应里的 issuer 与配置相等，issuer 改成对外地址后 BFF 也必须从对外地址取 discovery；业务 API 仍走容器内网
+      AUTH_ISSUER: ${PUBLIC_URL}/auth
+      AUTH_ABP_BASE_URL: http://hrc-api:8080
+      AUTH_CLIENT_ID: AttendanceHost_App
+      # 漏掉末尾的资源 scope 时登录能过但每个页面都是空的且不报错
+      AUTH_SCOPE: "openid profile offline_access AttendanceHost"
+      # 即使只开密码登录（strategies.oidc=false）这一项也是必填，缺了 BFF 启动后每个请求都返回
+      # "auth env is missing or invalid: AUTH_REDIRECT_URI"（2026-09-21 实测确认）
+      AUTH_REDIRECT_URI: ${PUBLIC_URL}/api/auth/callback
+      AUTH_POST_LOGOUT_REDIRECT_URI: ${PUBLIC_URL}
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET}
+      AUTH_DEBUG: "false"
+      # PUBLIC_URL 是 https 时，BFF 从容器里连网关要信任私有根 CA；gen-tls.sh 写进 .env，没开 443 时为空即不加载
+      AUTH_EXTRA_CA_FILE: ${AUTH_EXTRA_CA_FILE:-}
+    volumes:
+      - ./ca:/etc/hrc-ca:ro
+    # 只在内网 DNS 或 HR 电脑 hosts 里的域名，容器解析不到：指回宿主机，经端口映射进网关，HTTPS_PORT 不是 443 也能通
+    extra_hosts:
+      - "${GATEWAY_HOST:-gateway.invalid}:host-gateway"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  # MCP 独立发布：主站 up -d 不启动它，deploy-mcp.sh 用 --profile mcp 单独拉取与重建
+  mcp:
+    container_name: ${COMPOSE_NAME:-hrc}-mcp
+    image: ${REGISTRY}/hrc-mcp:${MCP_TAG}
+    networks:
+      default:
+        aliases: [hrc-mcp]
+    profiles: ["mcp"]
+    restart: unless-stopped
+    depends_on:
+      host:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      HRC_API_BASE: http://hrc-api:8080
+      HRC_ISSUER: ${PUBLIC_URL}/auth
+      HRC_JWKS_URL: http://hrc-api:8080/auth/.well-known/jwks
+      HRC_RESOURCE_URL: ${PUBLIC_URL}/mcp
+      # 令牌 aud 里是否带 MCP 资源地址按 README「MCP 接入」的实测结论填
+      HRC_VALIDATE_TOKEN_RESOURCE: "false"
+      # MCP 密钥在这里换 access token；密钥与 migrator 写进 HrcMcp 客户端的同值，secrets.env 不配即不开密钥模式
+      HRC_TOKEN_URL: http://hrc-api:8080/auth/connect/token
+      HRC_MCP_CLIENT_SECRET: ${MCP_CLIENT_SECRET:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/.well-known/oauth-protected-resource/mcp', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  nginx:
+    container_name: ${COMPOSE_NAME:-hrc}-nginx
+    image: ${REGISTRY}/nginx:1.25-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ./nginx/hr.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/mcp-as-alias.inc:/etc/nginx/conf.d/mcp-as-alias.inc:ro
+      # 证书与 tls.conf 由 gen-tls.sh 生成到 nginx/tls/，不进镜像；目录为空时 nginx 只开 80
+      - ./nginx/tls:/etc/nginx/tls:ro
+      # HR 电脑一行命令安装用的脚本，nginx 以 /setup/ 提供
+      - ./nginx/setup:/etc/nginx/setup:ro
+
+  migrator:
+    image: ${REGISTRY}/hrc-db-migrator:${TAG}
+    profiles: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      ConnectionStrings__Default: "Host=hrc-postgres;Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};"
+      OpenIddict__Applications__AttendanceHost_App__RootUrl: ${PUBLIC_URL}
+      # 必须与 host 同值，否则种子期加密的内容运行时解不开
+      StringEncryption__DefaultPassPhrase: ${StringEncryption__DefaultPassPhrase}
+      # 为空时不建 HrcMcp 客户端，MCP 密钥模式关闭
+      OpenIddict__Applications__HrcMcp__ClientSecret: ${MCP_CLIENT_SECRET:-}
+
+volumes:
+  pgdata:
+  hostlogs:

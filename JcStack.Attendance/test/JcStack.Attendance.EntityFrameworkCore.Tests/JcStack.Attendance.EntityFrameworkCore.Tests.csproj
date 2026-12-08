@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>JcStack.Attendance</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Proxies" />
+    <ProjectReference Include="..\..\src\JcStack.Attendance.EntityFrameworkCore\JcStack.Attendance.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\JcStack.Attendance.Application.Tests\JcStack.Attendance.Application.Tests.csproj" />
+    <PackageReference Include="Volo.Abp.EntityFrameworkCore.Sqlite"/>
+    <PackageReference Include="Volo.Abp.SettingManagement.EntityFrameworkCore"/>
+  </ItemGroup>
+
+</Project>

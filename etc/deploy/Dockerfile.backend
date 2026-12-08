@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1.7
+# 构建上下文是仓库根：宿主 src/ 通过 ProjectReference 引用 JcStack.Attendance/src/ 下七个项目，
+# 只给 src/ 会在 restore 阶段失败。
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# 中央包管理：这三个文件决定依赖版本，单独先 COPY 以便复用 restore 层
+COPY Directory.Build.props Directory.Packages.props NuGet.Config ./
+COPY JcStack.Attendance/ JcStack.Attendance/
+COPY src/ src/
+
+RUN dotnet restore src/JcStack.AttendanceHost.HttpApi.Host/JcStack.AttendanceHost.HttpApi.Host.csproj
+RUN dotnet restore src/JcStack.AttendanceHost.DbMigrator/JcStack.AttendanceHost.DbMigrator.csproj
+
+RUN dotnet publish src/JcStack.AttendanceHost.HttpApi.Host/JcStack.AttendanceHost.HttpApi.Host.csproj \
+      -c Release --no-restore -o /publish/api
+RUN dotnet publish src/JcStack.AttendanceHost.DbMigrator/JcStack.AttendanceHost.DbMigrator.csproj \
+      -c Release --no-restore -o /publish/migrator
+
+# 迁移清单：deploy.sh 用它与库里的 __EFMigrationsHistory 比对，判断本次发布是否带新迁移。
+# EF 生成的文件名即 MigrationId（如 20260921031252_Add_TagRulePriority）。
+RUN ls src/JcStack.AttendanceHost.EntityFrameworkCore/Migrations/*.cs \
+      | grep -v '\.Designer\.cs$' | grep -v 'ModelSnapshot\.cs$' \
+      | xargs -n1 basename | sed 's/\.cs$//' | sort > /publish/migrations.txt
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime-base
+# tzdata：租户时区 Asia/Shanghai，slim 运行时镜像不带它则 FindSystemTimeZoneById 抛异常
+# curl：compose healthcheck 用
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tzdata curl \
+ && rm -rf /var/lib/apt/lists/*
+ENV TZ=Asia/Shanghai
+WORKDIR /app
+
+FROM runtime-base AS api
+COPY --from=build /publish/api/ ./
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "JcStack.AttendanceHost.HttpApi.Host.dll"]
+
+FROM runtime-base AS migrator
+COPY --from=build /publish/migrator/ ./
+COPY --from=build /publish/migrations.txt /app/migrations.txt
+ENTRYPOINT ["dotnet", "JcStack.AttendanceHost.DbMigrator.dll"]
